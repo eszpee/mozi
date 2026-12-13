@@ -183,60 +183,7 @@
 					target="_blank"
 					rel="noopener noreferrer">▶ Előzetes</a
 				>
-				{#if data.canDownload}
-					<form
-						method="POST"
-						action="?/download"
-						use:enhance={() => {
-							preparing = true;
-							return async ({ result, update }) => {
-								if (result.type === 'success' && result.data?.download)
-									download = result.data.download as Download;
-								else await update({ reset: false });
-								preparing = false;
-							};
-						}}
-					>
-						<button
-							class="btn btn-small"
-							type="submit"
-							title="Letöltés"
-							aria-label="Letöltés"
-							aria-expanded={download !== null}
-							disabled={preparing}>💾</button
-						>
-					</form>
-				{/if}
 			</div>
-			{#if form?.downloadError}<p class="error-text">{form.downloadError}</p>{/if}
-			{#if download}
-				<div class="download card">
-					<div class="qr">
-						<QrCode value={download.url} label="Letöltési link QR-kódja" />
-					</div>
-					<div class="download-info">
-						<p class="details">Olvasd be a telefonoddal, vagy töltsd le innen.</p>
-						<div class="download-buttons">
-							<a class="btn btn-small btn-primary" href={download.url} download
-								>⬇ Letöltés · {(download.size / 1e9).toFixed(1)} GB</a
-							>
-							<button class="btn btn-small" type="button" onclick={() => copyLink(download!.url)}
-								>{copied ? '✓ Másolva' : 'Link másolása'}</button
-							>
-							<button
-								class="btn btn-small btn-ghost"
-								type="button"
-								onclick={() => (download = null)}>Bezár</button
-							>
-						</div>
-						<p class="file">{download.file}</p>
-						<p class="faint small">
-							A link két napig él, és bejelentkezés nélkül is működik: csak annak küldd el, akinek
-							szánod.
-						</p>
-					</div>
-				</div>
-			{/if}
 		</div>
 	</div>
 </div>
@@ -458,6 +405,68 @@
 	</section>
 </div>
 
+<!-- Like the π in the corner of Mozart's Ghost in The Net: a quiet way in. -->
+{#if data.canDownload}
+	<div class="corner">
+		{#if form?.downloadError}<p class="error-text">{form.downloadError}</p>{/if}
+		{#if download}
+			<div class="download card" id="download-panel">
+				<div class="qr">
+					<QrCode value={download.url} label="Letöltési link QR-kódja" />
+				</div>
+				<div class="download-info">
+					<p class="details">Olvasd be a telefonoddal, vagy töltsd le innen.</p>
+					<div class="download-buttons">
+						<a class="btn btn-small btn-primary" href={download.url} download
+							>⬇ Letöltés · {(download.size / 1e9).toFixed(1)} GB</a
+						>
+						<button class="btn btn-small" type="button" onclick={() => copyLink(download!.url)}
+							>{copied ? '✓ Másolva' : 'Link másolása'}</button
+						>
+						<button class="btn btn-small btn-ghost" type="button" onclick={() => (download = null)}
+							>Bezár</button
+						>
+					</div>
+					<p class="file">{download.file}</p>
+					<p class="faint small">
+						A link két napig él, és bejelentkezés nélkül is működik: csak annak küldd el, akinek
+						szánod.
+					</p>
+				</div>
+			</div>
+		{/if}
+		<form
+			method="POST"
+			action="?/download"
+			use:enhance={({ cancel }) => {
+				// A second π closes the panel without making another link.
+				if (download) {
+					download = null;
+					cancel();
+					return;
+				}
+				preparing = true;
+				return async ({ result, update }) => {
+					if (result.type === 'success' && result.data?.download)
+						download = result.data.download as Download;
+					else await update({ reset: false });
+					preparing = false;
+				};
+			}}
+		>
+			<button
+				class="pi"
+				type="submit"
+				title="π"
+				aria-label="Letöltés"
+				aria-controls="download-panel"
+				aria-expanded={download !== null}
+				disabled={preparing}>π</button
+			>
+		</form>
+	</div>
+{/if}
+
 <style>
 	.hero {
 		position: relative;
@@ -601,14 +610,63 @@
 		margin-top: 6px;
 	}
 
+	.corner {
+		position: fixed;
+		right: max(12px, env(safe-area-inset-right));
+		bottom: max(10px, env(safe-area-inset-bottom));
+		z-index: 20;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 8px;
+		pointer-events: none;
+	}
+
+	.corner > * {
+		pointer-events: auto;
+	}
+
+	.corner .error-text {
+		margin: 0;
+		padding: 6px 10px;
+		border-radius: var(--radius);
+		background: var(--bg-raised);
+		box-shadow: var(--shadow);
+	}
+
+	.pi {
+		width: 28px;
+		height: 28px;
+		padding: 0;
+		border: 0;
+		background: none;
+		font:
+			italic 600 17px/1 Georgia,
+			'Times New Roman',
+			serif;
+		color: var(--text-faint);
+		opacity: 0.45;
+		cursor: pointer;
+		transition:
+			opacity 0.2s,
+			color 0.2s;
+	}
+
+	.pi:hover,
+	.pi:focus-visible,
+	.pi[aria-expanded='true'] {
+		opacity: 1;
+		color: var(--accent);
+	}
+
 	.download {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 14px;
 		align-items: flex-start;
-		margin-top: 8px;
 		padding: 12px;
-		max-width: 520px;
+		width: min(440px, calc(100vw - 24px));
+		box-shadow: var(--shadow);
 	}
 
 	.qr {
