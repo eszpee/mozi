@@ -318,7 +318,9 @@ test.describe.serial('movie night', () => {
 		const log = admin.locator('ol.events li');
 		await expect(log.filter({ hasText: /Bea.*bejelentkezett/ }).first()).toBeVisible();
 		await expect(log.filter({ hasText: /szavazott: 👍/ }).first()).toBeVisible();
-		await expect(log.filter({ hasText: /Bea.*megnyitotta\s*Dune: Part Two/ }).first()).toBeVisible();
+		await expect(
+			log.filter({ hasText: /Bea.*megnyitotta\s*Dune: Part Two/ }).first()
+		).toBeVisible();
 
 		await admin.getByRole('checkbox', { name: 'Oldalmegnyitások nélkül' }).check();
 		await expect(admin).toHaveURL(/views=0/);
