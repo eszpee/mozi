@@ -201,6 +201,27 @@ export const downloadLinks = sqliteTable('download_links', {
 	expiresAt: timestamp('expires_at').notNull()
 });
 
+// Who did what, for the admin's event log: sign-ins, page views, votes, downloads.
+export const events = sqliteTable(
+	'events',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		at: timestamp('at').notNull().default(now),
+		// Null for visitors without a session.
+		userId: integer('user_id').references(() => users.id),
+		// login, logout, join, view, download, or a form action's name (vote, seen, …).
+		type: text('type').notNull(),
+		// The SvelteKit route id (e.g. /movie/[id]) and the actual path.
+		route: text('route'),
+		path: text('path'),
+		movieId: integer('movie_id').references(() => movies.id),
+		// A few whitelisted form fields (e.g. the vote's value); never comment text.
+		detail: text('detail', { mode: 'json' }).$type<Record<string, string>>(),
+		ip: text('ip')
+	},
+	(t) => [index('events_at_idx').on(t.at), index('events_user_idx').on(t.userId, t.at)]
+);
+
 // Small key/value store for app state such as the last availability sync.
 export const kv = sqliteTable('kv', {
 	key: text('key').primaryKey(),
