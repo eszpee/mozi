@@ -14,7 +14,8 @@ import { startBackgroundJobs } from '#lib/server/jobs.ts';
 if (!building) startBackgroundJobs();
 
 // Reachable without a session.
-const PUBLIC_PREFIXES = ['/login', '/join/', '/auth/', '/healthz', '/robots.txt', '/dev/'];
+// /dl/ links carry their own expiring token, so a phone can download without signing in.
+const PUBLIC_PREFIXES = ['/login', '/join/', '/auth/', '/dl/', '/healthz', '/robots.txt', '/dev/'];
 
 const SECURITY_HEADERS: Record<string, string> = {
 	'x-robots-tag': 'noindex, nofollow',

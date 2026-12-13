@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeAvailability, tmdbIdsFromPlexGuids } from './availability.ts';
+import { computeAvailability, plexPartFor, tmdbIdsFromPlexGuids } from './availability.ts';
 
 describe('computeAvailability', () => {
 	const radarr = [
@@ -48,5 +48,40 @@ describe('tmdbIdsFromPlexGuids', () => {
 
 	it('handles items without guids', () => {
 		expect(tmdbIdsFromPlexGuids(undefined)).toEqual([]);
+	});
+});
+
+describe('plexPartFor', () => {
+	const items = [
+		{
+			Guid: [{ id: 'imdb://tt0050083' }, { id: 'tmdb://389' }],
+			Media: [
+				{ Part: [{ key: '/library/parts/1/1/file.mkv', size: 4e9, file: '/movies/A/a 720p.mkv' }] },
+				{ Part: [{ key: '/library/parts/2/1/file.mkv', size: 9e9, file: '/movies/A/a 1080p.mkv' }] }
+			]
+		},
+		{ Guid: [{ id: 'tmdb://500' }], Media: [{ Part: [{ key: '/library/parts/3/1/file.mp4' }] }] },
+		{ Guid: [{ id: 'tmdb://600' }] }
+	];
+
+	it('picks the largest file of the movie', () => {
+		expect(plexPartFor(items, 389)).toEqual({
+			key: '/library/parts/2/1/file.mkv',
+			size: 9e9,
+			file: 'a 1080p.mkv'
+		});
+	});
+
+	it('copes with missing sizes and names', () => {
+		expect(plexPartFor(items, 500)).toEqual({
+			key: '/library/parts/3/1/file.mp4',
+			size: 0,
+			file: ''
+		});
+	});
+
+	it('is null when Plex has no file for it', () => {
+		expect(plexPartFor(items, 600)).toBeNull();
+		expect(plexPartFor(items, 1)).toBeNull();
 	});
 });

@@ -46,6 +46,13 @@ test.describe.serial('movie night', () => {
 		await expect(page.getByRole('heading', { name: 'Lejárt link' })).toBeVisible();
 	});
 
+	test('download links open without signing in, and unknown ones are refused', async ({
+		request
+	}) => {
+		const res = await request.get('/dl/not-a-real-token', { maxRedirects: 0 });
+		expect(res.status()).toBe(404);
+	});
+
 	test('a valid invite link welcomes new people', async ({ page }) => {
 		await go(admin, '/admin');
 		const link = await admin.getByLabel('Meghívólink').inputValue();

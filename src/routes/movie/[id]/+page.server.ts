@@ -13,6 +13,8 @@ import { attendeeIds, openNight } from '#lib/server/nights.ts';
 import { activeMembers, toMember } from '#lib/server/users.ts';
 import { parseForm, seen, vote } from '#lib/server/actions.ts';
 import { requestInSeerr, seerrConfigured } from '#lib/server/seerr.ts';
+import { findPlexPart, plexConfigured } from '#lib/server/arr.ts';
+import { createDownloadLink } from '#lib/server/downloads.ts';
 
 const movieId = (params: { id: string }) => {
 	const id = Number(params.id);
@@ -35,6 +37,7 @@ export function load({ params, locals }) {
 			.filter((m) => attending.has(m.id))
 			.map(toMember),
 		canRequest: locals.admin && seerrConfigured() && movie.availability === null,
+		canDownload: plexConfigured() && movie.availability === 'plex',
 		admin: locals.admin
 	};
 }
@@ -79,6 +82,26 @@ export const actions = {
 			console.error('Seerr request failed', e);
 			return fail(502, { requestError: 'A Seerr nem fogadta el a kérést.' });
 		}
+	},
+	download: async ({ params, locals, url }) => {
+		const movie = getMovie(movieId(params), locals.user!.id);
+		if (!movie) error(404, 'Nincs ilyen film');
+		let part;
+		try {
+			part = await findPlexPart(movie.tmdbId);
+		} catch (e) {
+			console.error('Plex lookup failed', e);
+			return fail(502, { downloadError: 'A Plex most nem érhető el.' });
+		}
+		if (!part) return fail(404, { downloadError: 'Ez a film most nincs meg a Plexben.' });
+		const { token } = createDownloadLink(movie.id, locals.user!.id);
+		return {
+			download: {
+				url: `${url.origin}/dl/${token}`,
+				file: part.file,
+				size: part.size
+			}
+		};
 	},
 	remove: ({ params, locals }) => {
 		if (!locals.admin) error(403, 'Csak adminoknak');

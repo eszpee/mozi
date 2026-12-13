@@ -187,6 +187,20 @@ export const availability = sqliteTable('availability', {
 	syncedAt: timestamp('synced_at').notNull().default(now)
 });
 
+// Personal, expiring links to a movie's file in Plex. Opening one needs no sign-in, so a
+// phone can scan it; only the SHA-256 of the token is stored.
+export const downloadLinks = sqliteTable('download_links', {
+	tokenHash: text('token_hash').primaryKey(),
+	movieId: integer('movie_id')
+		.notNull()
+		.references(() => movies.id),
+	userId: integer('user_id')
+		.notNull()
+		.references(() => users.id),
+	createdAt: timestamp('created_at').notNull().default(now),
+	expiresAt: timestamp('expires_at').notNull()
+});
+
 // Small key/value store for app state such as the last availability sync.
 export const kv = sqliteTable('kv', {
 	key: text('key').primaryKey(),

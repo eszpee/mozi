@@ -6,6 +6,7 @@
 	import VoteButtons from '#lib/components/VoteButtons.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Linkified from '#lib/components/Linkified.svelte';
+	import QrCode from '#lib/components/QrCode.svelte';
 	import {
 		formatDate,
 		formatIsoDate,
@@ -31,6 +32,16 @@
 	let editingId: number | null = $state(null);
 	let commentBody = $state('');
 	let posting = $state(false);
+	type Download = { url: string; file: string; size: number };
+	let download: Download | null = $state(null);
+	let preparing = $state(false);
+	let copied = $state(false);
+
+	async function copyLink(url: string) {
+		await navigator.clipboard.writeText(url);
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
+	}
 
 	let details = $derived(
 		[movie.year, formatRuntime(movie.runtime), movie.genres.slice(0, 3).join(', ')]
@@ -172,7 +183,60 @@
 					target="_blank"
 					rel="noopener noreferrer">▶ Előzetes</a
 				>
+				{#if data.canDownload}
+					<form
+						method="POST"
+						action="?/download"
+						use:enhance={() => {
+							preparing = true;
+							return async ({ result, update }) => {
+								if (result.type === 'success' && result.data?.download)
+									download = result.data.download as Download;
+								else await update({ reset: false });
+								preparing = false;
+							};
+						}}
+					>
+						<button
+							class="btn btn-small"
+							type="submit"
+							title="Letöltés"
+							aria-label="Letöltés"
+							aria-expanded={download !== null}
+							disabled={preparing}>💾</button
+						>
+					</form>
+				{/if}
 			</div>
+			{#if form?.downloadError}<p class="error-text">{form.downloadError}</p>{/if}
+			{#if download}
+				<div class="download card">
+					<div class="qr">
+						<QrCode value={download.url} label="Letöltési link QR-kódja" />
+					</div>
+					<div class="download-info">
+						<p class="details">Olvasd be a telefonoddal, vagy töltsd le innen.</p>
+						<div class="download-buttons">
+							<a class="btn btn-small btn-primary" href={download.url} download
+								>⬇ Letöltés · {(download.size / 1e9).toFixed(1)} GB</a
+							>
+							<button class="btn btn-small" type="button" onclick={() => copyLink(download!.url)}
+								>{copied ? '✓ Másolva' : 'Link másolása'}</button
+							>
+							<button
+								class="btn btn-small btn-ghost"
+								type="button"
+								onclick={() => (download = null)}>Bezár</button
+							>
+						</div>
+						<p class="file">{download.file}</p>
+						<p class="faint small">
+							A link két napig él, és bejelentkezés nélkül is működik: csak annak küldd el, akinek
+							szánod.
+						</p>
+					</div>
+				</div>
+			{/if}
 		</div>
 	</div>
 </div>
@@ -535,6 +599,49 @@
 		flex-wrap: wrap;
 		gap: 8px;
 		margin-top: 6px;
+	}
+
+	.download {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px;
+		align-items: flex-start;
+		margin-top: 8px;
+		padding: 12px;
+		max-width: 520px;
+	}
+
+	.qr {
+		width: 160px;
+		flex: none;
+	}
+
+	.download-info {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		flex: 1 1 200px;
+		min-width: 0;
+	}
+
+	.download-info p {
+		margin: 0;
+	}
+
+	.download-buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.file {
+		font-size: 12.5px;
+		color: var(--text-muted);
+		overflow-wrap: anywhere;
+	}
+
+	.small {
+		font-size: 12.5px;
 	}
 
 	.body {
