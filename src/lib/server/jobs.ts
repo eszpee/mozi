@@ -1,5 +1,6 @@
 import { syncAvailability } from '#lib/server/arr.ts';
 import { refreshStaleMeta } from '#lib/server/movies.ts';
+import { pruneEvents } from '#lib/server/events.ts';
 
 let started = false;
 
@@ -15,6 +16,7 @@ export function startBackgroundJobs() {
 
 	const sync = run('availability', syncAvailability);
 	const refresh = run('metadata', () => refreshStaleMeta());
+	const prune = run('events', async () => pruneEvents());
 
 	setTimeout(sync, 5_000).unref();
 	// After a deploy, catch up at once on everything outdated (e.g. fields added since).
@@ -24,4 +26,6 @@ export function startBackgroundJobs() {
 	).unref();
 	setInterval(sync, 10 * MINUTE).unref();
 	setInterval(refresh, 60 * MINUTE).unref();
+	setTimeout(prune, 20_000).unref();
+	setInterval(prune, 24 * 60 * MINUTE).unref();
 }

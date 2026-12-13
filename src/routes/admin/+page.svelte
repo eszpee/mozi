@@ -19,6 +19,7 @@
 
 <div class="wrap page">
 	<h1>Admin</h1>
+	<p class="log-link"><a href="/admin/events">Eseménynapló →</a></p>
 
 	<section class="card block">
 		<h2>Meghívólink</h2>
@@ -110,6 +111,10 @@
 </div>
 
 <style>
+	.log-link {
+		margin: -8px 0 0;
+	}
+
 	.page {
 		display: flex;
 		flex-direction: column;

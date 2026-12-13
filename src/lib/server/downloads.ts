@@ -22,10 +22,16 @@ export function createDownloadLink(
 	return { token, expiresAt };
 }
 
-/** The TMDB id behind a live link, or null if it's unknown, expired or its movie was removed. */
-export function resolveDownloadLink(token: string, now = Date.now()): number | null {
+export type DownloadLink = { tmdbId: number; movieId: number; userId: number };
+
+/** What a live link points at, or null if it's unknown, expired or its movie was removed. */
+export function resolveDownloadLink(token: string, now = Date.now()): DownloadLink | null {
 	const row = db
-		.select({ tmdbId: schema.movies.tmdbId })
+		.select({
+			tmdbId: schema.movies.tmdbId,
+			movieId: schema.downloadLinks.movieId,
+			userId: schema.downloadLinks.userId
+		})
 		.from(schema.downloadLinks)
 		.innerJoin(schema.movies, eq(schema.movies.id, schema.downloadLinks.movieId))
 		.where(
@@ -36,5 +42,5 @@ export function resolveDownloadLink(token: string, now = Date.now()): number | n
 			)
 		)
 		.get();
-	return row?.tmdbId ?? null;
+	return row ?? null;
 }

@@ -10,6 +10,7 @@ import {
 import { isAdmin } from '#lib/server/users.ts';
 import { allow } from '#lib/server/rate-limit.ts';
 import { startBackgroundJobs } from '#lib/server/jobs.ts';
+import { logRequest, readDetail } from '#lib/server/events.ts';
 
 if (!building) startBackgroundJobs();
 
@@ -68,7 +69,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
+	// Read the logged form fields from a copy: the action consumes the original body.
+	const user = event.locals.user;
+	const detail =
+		user && request.method === 'POST' ? readDetail(request.clone()) : Promise.resolve({});
 	const response = await resolve(event);
+	if (user) logRequest(event, response, user.id, await detail);
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
 	return response;
 };

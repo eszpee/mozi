@@ -311,6 +311,23 @@ test.describe.serial('movie night', () => {
 		expect(await res.text()).toContain('403');
 	});
 
+	test('the admin event log shows sign-ins, votes and page views, only to admins', async () => {
+		await go(admin, '/admin');
+		await admin.getByRole('link', { name: /Eseménynapló/ }).click();
+		await expect(admin).toHaveURL('/admin/events');
+		const log = admin.locator('ol.events li');
+		await expect(log.filter({ hasText: /Bea.*bejelentkezett/ }).first()).toBeVisible();
+		await expect(log.filter({ hasText: /szavazott: 👍/ }).first()).toBeVisible();
+		await expect(log.filter({ hasText: /Bea.*megnyitotta\s*Dune: Part Two/ }).first()).toBeVisible();
+
+		await admin.getByRole('checkbox', { name: 'Oldalmegnyitások nélkül' }).check();
+		await expect(admin).toHaveURL(/views=0/);
+		await expect(log.filter({ hasText: 'megnyitotta' })).toHaveCount(0);
+
+		const res = await bea.request.get('/admin/events');
+		expect(res.status()).toBe(404);
+	});
+
 	test('the vote matrix is open to every member and shows each vote', async () => {
 		await go(admin, '/');
 		await admin.getByLabel('Fiókmenü').click();
