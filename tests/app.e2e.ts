@@ -322,6 +322,15 @@ test.describe.serial('movie night', () => {
 			log.filter({ hasText: /Bea.*megnyitotta\s*Dune: Part Two/ }).first()
 		).toBeVisible();
 
+		// An empty comment is refused, so it isn't logged.
+		const before = await log.filter({ hasText: 'hozzászólt' }).count();
+		await bea.request.post(`/movie/1?/comment`, {
+			headers: { 'x-sveltekit-action': 'true', origin: 'http://localhost:5174' },
+			form: { body: ' ' }
+		});
+		await go(admin, '/admin/events');
+		await expect(log.filter({ hasText: 'hozzászólt' })).toHaveCount(before);
+
 		await admin.getByRole('checkbox', { name: 'Oldalmegnyitások nélkül' }).check();
 		await expect(admin).toHaveURL(/views=0/);
 		await expect(log.filter({ hasText: 'megnyitotta' })).toHaveCount(0);

@@ -11,7 +11,8 @@ export function load({ locals, url }) {
 	};
 	const userId = num('user');
 	const hideViews = url.searchParams.get('views') === '0';
-	const events = listEvents({ userId, hideViews, before: num('before') });
+	const rows = listEvents({ userId, hideViews, before: num('before') });
+	const events = rows.slice(0, EVENTS_PAGE);
 	const members = db
 		.select({
 			id: schema.users.id,
@@ -26,6 +27,6 @@ export function load({ locals, url }) {
 		events,
 		members,
 		filter: { userId: userId ?? null, hideViews },
-		olderThan: events.length === EVENTS_PAGE ? events[events.length - 1].id : null
+		olderThan: rows.length > EVENTS_PAGE ? events[events.length - 1].id : null
 	};
 }

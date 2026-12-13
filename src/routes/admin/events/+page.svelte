@@ -80,9 +80,12 @@
 							<span class="faint">ismeretlen</span>
 						{/if}
 						<span class="what">
-							{describeEvent(e, (id) => names.get(id) ?? '?')}{#if e.movieTitle}<a
-									class="movie"
-									href="/movie/{e.movieId}">{e.movieTitle}</a
+							{describeEvent(
+								e,
+								(id) => names.get(id) ?? '?'
+							)}{#if e.movieTitle && e.movieDeleted}<span class="movie"
+									>{e.movieTitle} (törölve)</span
+								>{:else if e.movieTitle}<a class="movie" href="/movie/{e.movieId}">{e.movieTitle}</a
 								>{/if}
 						</span>
 						{#if e.ip || e.detail?.userAgent}

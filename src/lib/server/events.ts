@@ -65,8 +65,41 @@ export async function readDetail(request: Request): Promise<Record<string, strin
 
 const deduper = new ViewDeduper();
 
+/** False when a form action refused the submission, e.g. an empty comment. */
+async function succeeded(request: Request, response: Response): Promise<boolean> {
+	if (response.status >= 400) return false;
+	// Enhanced forms get a 200 whose JSON says how it went.
+	if (!request.headers.get('x-sveltekit-action')) return true;
+	try {
+		const result = (await response.clone().json()) as { type?: string };
+		return result.type !== 'failure' && result.type !== 'error';
+	} catch {
+		return true;
+	}
+}
+
+const hasRow = (table: typeof schema.votes | typeof schema.seen, movieId: number, userId: number) =>
+	!!db
+		.select({ userId: table.userId })
+		.from(table)
+		.where(and(eq(table.movieId, movieId), eq(table.userId, userId)))
+		.get();
+
 /** Logs a signed-in member's page view or form action, after it has been handled. */
-export function logRequest(
+export async function logRequest(
+	event: RequestEvent,
+	response: Response,
+	userId: number,
+	detail: Record<string, string>
+) {
+	try {
+		await logHandledRequest(event, response, userId, detail);
+	} catch (err) {
+		console.error('Event log failed', err);
+	}
+}
+
+async function logHandledRequest(
 	event: RequestEvent,
 	response: Response,
 	userId: number,
@@ -82,7 +115,9 @@ export function logRequest(
 		accept: request.headers.get('accept') ?? '',
 		status: response.status
 	});
-	if (!kind || !deduper.shouldLog(userId, url.pathname, kind.kind)) return;
+	if (!kind) return;
+	if (kind.kind === 'action' && !(await succeeded(request, response))) return;
+	if (!deduper.shouldLog(userId, url.pathname, kind.kind)) return;
 
 	let movieId = Number(detail.movieId) || (route.id === '/movie/[id]' ? Number(params.id) : 0);
 	if (!movieId && detail.tmdbId) {
@@ -93,9 +128,13 @@ export function logRequest(
 				.where(eq(schema.movies.tmdbId, Number(detail.tmdbId)))
 				.get()?.id ?? 0;
 	}
+	// Votes and "seen" marks toggle: clicking the chosen one again takes it back.
+	let type = kind.type;
+	if (type === 'vote' && movieId && !hasRow(schema.votes, movieId, userId)) type = 'unvote';
+	if (type === 'seen' && movieId && !hasRow(schema.seen, movieId, userId)) type = 'unseen';
 	logEvent({
 		userId,
-		type: kind.type,
+		type,
 		route: route.id,
 		path: url.pathname,
 		movieId: movieId || null,
@@ -119,32 +158,37 @@ export function listEvents(f: EventFilter = {}) {
 	if (f.userId) where.push(eq(schema.events.userId, f.userId));
 	if (f.hideViews) where.push(ne(schema.events.type, 'view'));
 	if (f.before) where.push(lt(schema.events.id, f.before));
-	return db
-		.select({
-			id: schema.events.id,
-			at: schema.events.at,
-			type: schema.events.type,
-			route: schema.events.route,
-			path: schema.events.path,
-			detail: schema.events.detail,
-			ip: schema.events.ip,
-			userId: schema.events.userId,
-			nickname: schema.users.nickname,
-			email: schema.users.email,
-			avatarSeed: schema.users.avatarSeed,
-			movieId: schema.events.movieId,
-			movieMeta: schema.movies.meta
-		})
-		.from(schema.events)
-		.leftJoin(schema.users, eq(schema.users.id, schema.events.userId))
-		.leftJoin(schema.movies, eq(schema.movies.id, schema.events.movieId))
-		.where(and(...where))
-		.orderBy(desc(schema.events.id))
-		.limit(EVENTS_PAGE)
-		.all()
-		.map(({ movieMeta, at, ...e }) => ({
-			...e,
-			at: at.getTime(),
-			movieTitle: movieMeta ? displayTitle(movieMeta).main : null
-		}));
+	return (
+		db
+			.select({
+				id: schema.events.id,
+				at: schema.events.at,
+				type: schema.events.type,
+				route: schema.events.route,
+				path: schema.events.path,
+				detail: schema.events.detail,
+				ip: schema.events.ip,
+				userId: schema.events.userId,
+				nickname: schema.users.nickname,
+				email: schema.users.email,
+				avatarSeed: schema.users.avatarSeed,
+				movieId: schema.events.movieId,
+				movieMeta: schema.movies.meta,
+				movieDeletedAt: schema.movies.deletedAt
+			})
+			.from(schema.events)
+			.leftJoin(schema.users, eq(schema.users.id, schema.events.userId))
+			.leftJoin(schema.movies, eq(schema.movies.id, schema.events.movieId))
+			.where(and(...where))
+			.orderBy(desc(schema.events.id))
+			// One extra row tells whether there's an older page.
+			.limit(EVENTS_PAGE + 1)
+			.all()
+			.map(({ movieMeta, movieDeletedAt, at, ...e }) => ({
+				...e,
+				at: at.getTime(),
+				movieTitle: movieMeta ? displayTitle(movieMeta).main : null,
+				movieDeleted: !!movieDeletedAt
+			}))
+	);
 }

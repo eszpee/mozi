@@ -42,8 +42,12 @@ export function describeEvent(e: LoggedEvent, memberName: (id: number) => string
 				: `megnyitotta: ${(e.route && PAGES[e.route]) ?? e.path ?? '?'}`;
 		case 'vote':
 			return `szavazott: ${d.value ? voteEmoji(Number(d.value) as VoteValue) : '?'}`;
+		case 'unvote':
+			return 'visszavonta a szavazatát';
 		case 'seen':
-			return '„Már láttam” jelölés';
+			return 'bejelölte: „Már láttam”';
+		case 'unseen':
+			return 'levette: „Már láttam”';
 		case 'attend':
 			return `${d.attending === 'true' ? 'jön' : 'nem jön'} a következő estére: ${other()}`;
 		case 'recommend':

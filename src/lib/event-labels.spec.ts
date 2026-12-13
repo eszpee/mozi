@@ -17,6 +17,7 @@ describe('describeEvent', () => {
 			'eltávolította a tagot: Bea'
 		);
 		expect(ev('remove', { route: '/movie/[id]' })).toBe('törölte a filmet');
+		expect(ev('unvote')).toBe('visszavonta a szavazatát');
 	});
 
 	it('falls back to the raw type and path', () => {

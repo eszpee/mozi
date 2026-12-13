@@ -74,7 +74,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const detail =
 		user && request.method === 'POST' ? readDetail(request.clone()) : Promise.resolve({});
 	const response = await resolve(event);
-	if (user) logRequest(event, response, user.id, await detail);
+	if (user) await logRequest(event, response, user.id, await detail);
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
 	return response;
 };
