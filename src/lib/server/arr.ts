@@ -4,6 +4,9 @@ import { db, schema } from '#lib/server/db/index.ts';
 import {
 	computeAvailability,
 	type AvailabilityStatus,
+	plexPartFor,
+	type PlexMovieItem,
+	type PlexPart,
 	tmdbIdsFromPlexGuids,
 	type RadarrMovie,
 	type RadarrQueueItem
@@ -12,7 +15,7 @@ import {
 const TIMEOUT = 15_000;
 
 export const radarrConfigured = () => !!(RADARR_URL && RADARR_API_KEY);
-const plexConfigured = () => !!(PLEX_URL && PLEX_TOKEN);
+export const plexConfigured = () => !!(PLEX_URL && PLEX_TOKEN);
 
 async function radarr<T>(path: string, init: RequestInit = {}): Promise<T> {
 	const res = await fetch(`${RADARR_URL}/api/v3${path}`, {
@@ -35,18 +38,56 @@ async function plex<T>(path: string): Promise<T> {
 	return res.json() as Promise<T>;
 }
 
-async function plexMovieTmdbIds(): Promise<number[]> {
+async function plexMovies(): Promise<PlexMovieItem[]> {
 	type Sections = { MediaContainer: { Directory?: { key: string; type: string }[] } };
-	type Items = { MediaContainer: { Metadata?: { Guid?: { id: string }[] }[] } };
+	type Items = { MediaContainer: { Metadata?: PlexMovieItem[] } };
 	const sections = await plex<Sections>('/library/sections');
 	const movieSections = (sections.MediaContainer.Directory ?? []).filter((d) => d.type === 'movie');
-	const ids: number[] = [];
+	const items: PlexMovieItem[] = [];
 	for (const section of movieSections) {
-		const items = await plex<Items>(`/library/sections/${section.key}/all?includeGuids=1`);
-		for (const item of items.MediaContainer.Metadata ?? [])
-			ids.push(...tmdbIdsFromPlexGuids(item.Guid));
+		const res = await plex<Items>(`/library/sections/${section.key}/all?includeGuids=1`);
+		items.push(...(res.MediaContainer.Metadata ?? []));
 	}
-	return ids;
+	return items;
+}
+
+async function plexMovieTmdbIds(): Promise<number[]> {
+	return (await plexMovies()).flatMap((item) => tmdbIdsFromPlexGuids(item.Guid));
+}
+
+/** The movie's file in Plex, or null when Plex isn't set up or doesn't have it. */
+export async function findPlexPart(tmdbId: number): Promise<PlexPart | null> {
+	if (!plexConfigured()) return null;
+	return plexPartFor(await plexMovies(), tmdbId);
+}
+
+/**
+ * Starts streaming a Plex file, forwarding the client's range headers so downloads
+ * can resume. Only the wait for Plex's response is timed: the body may take hours.
+ */
+export async function fetchPlexFile(
+	part: PlexPart,
+	headers: Headers,
+	signal: AbortSignal
+): Promise<Response> {
+	const url = new URL(part.key, PLEX_URL);
+	url.searchParams.set('download', '1');
+	url.searchParams.set('X-Plex-Token', PLEX_TOKEN);
+	const forwarded = new Headers();
+	for (const name of ['range', 'if-range']) {
+		const value = headers.get(name);
+		if (value) forwarded.set(name, value);
+	}
+	const timeout = AbortSignal.timeout(TIMEOUT);
+	const controller = new AbortController();
+	const abort = () => controller.abort();
+	signal.addEventListener('abort', abort, { once: true });
+	timeout.addEventListener('abort', abort, { once: true });
+	try {
+		return await fetch(url, { headers: forwarded, signal: controller.signal });
+	} finally {
+		timeout.removeEventListener('abort', abort);
+	}
 }
 
 export type SyncResult = { at: number; count: number; error: string | null };

@@ -42,3 +42,26 @@ export function tmdbIdsFromPlexGuids(guids: { id: string }[] | undefined): numbe
 		.filter((x): x is string => !!x)
 		.map(Number);
 }
+
+export type PlexPart = { key: string; size: number; file: string };
+export type PlexMovieItem = {
+	Guid?: { id: string }[];
+	Media?: { Part?: { key: string; size?: number; file?: string }[] }[];
+};
+
+/**
+ * The file to download for a TMDB id: of all its versions and parts, the largest
+ * (the best copy; split movies don't occur in this library). Null when Plex lacks it.
+ */
+export function plexPartFor(items: PlexMovieItem[], tmdbId: number): PlexPart | null {
+	let best: PlexPart | null = null;
+	for (const item of items) {
+		if (!tmdbIdsFromPlexGuids(item.Guid).includes(tmdbId)) continue;
+		for (const media of item.Media ?? [])
+			for (const p of media.Part ?? []) {
+				const part = { key: p.key, size: p.size ?? 0, file: p.file?.split('/').pop() ?? '' };
+				if (!best || part.size > best.size) best = part;
+			}
+	}
+	return best;
+}
