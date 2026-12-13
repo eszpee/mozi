@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { rank, tally, type Vote, type VoteValue } from './scoring.ts';
+import {
+	rank,
+	tally,
+	voterWeights,
+	VOTER_WEIGHT_MAX,
+	VOTER_WEIGHT_MIN,
+	type Vote,
+	type VoterHistory,
+	type VoteValue
+} from './scoring.ts';
 
 const votes = (...values: VoteValue[]): Vote[] =>
 	values.map((value, i) => ({ userId: i + 1, value }));
@@ -12,7 +21,14 @@ const names = (xs: { name: string }[]) => xs.map((x) => x.name);
 
 describe('tally', () => {
 	it('counts votes and weighs a thumbs-down at 1.5', () => {
-		expect(tally(votes(1, 1, 0, -1))).toEqual({ up: 2, meh: 1, down: 1, score: 0.5 });
+		expect(tally(votes(1, 1, 0, -1))).toEqual({
+			up: 2,
+			meh: 1,
+			down: 1,
+			score: 0.5,
+			upWeighted: 2,
+			downWeighted: 1
+		});
 	});
 
 	it('only counts the given voters', () => {
@@ -20,8 +36,75 @@ describe('tally', () => {
 			up: 1,
 			meh: 0,
 			down: 1,
-			score: -0.5
+			score: -0.5,
+			upWeighted: 1,
+			downWeighted: 1
 		});
+	});
+
+	it('adds up voter weights for 👍 and 👎', () => {
+		const weights = new Map([
+			[1, { up: 0.8, down: 1 }],
+			[2, { up: 1.2, down: 1.1 }]
+		]);
+		const t = tally(votes(1, 1, -1), undefined, weights);
+		expect(t.upWeighted).toBeCloseTo(2);
+		expect(t.downWeighted).toBe(1); // voter 3 has no weight: counts as 1
+		expect(t.up).toBe(2);
+	});
+});
+
+describe('voterWeights', () => {
+	const h = (up: number, meh: number, down: number, eligible: number): VoterHistory => ({
+		up,
+		meh,
+		down,
+		eligible
+	});
+
+	it('weighs a 👍 from a generous voter less than one from a critical or selective one', () => {
+		const w = voterWeights(
+			new Map([
+				[1, h(18, 1, 1, 20)], // 👍 to nearly everything
+				[2, h(5, 10, 5, 20)], // critical
+				[3, h(3, 0, 0, 20)] // votes rarely
+			])
+		);
+		expect(w.get(1)!.up).toBeLessThan(1);
+		expect(w.get(2)!.up).toBeGreaterThan(1);
+		expect(w.get(3)!.up).toBeGreaterThan(1);
+		// The critical voter gives the most 👎, so theirs counts less than the others'.
+		expect(w.get(2)!.down).toBeLessThan(w.get(1)!.down);
+	});
+
+	it('keeps every weight within the band; never giving a 👎 earns the top 👎 weight', () => {
+		const w = voterWeights(
+			new Map([
+				[1, h(100, 0, 0, 100)],
+				[2, h(1, 0, 50, 100)]
+			])
+		);
+		for (const { up, down } of w.values()) {
+			for (const x of [up, down]) {
+				expect(x).toBeGreaterThanOrEqual(VOTER_WEIGHT_MIN);
+				expect(x).toBeLessThanOrEqual(VOTER_WEIGHT_MAX);
+			}
+		}
+		expect(w.get(1)!.down).toBe(VOTER_WEIGHT_MAX);
+	});
+
+	it('gives 1 to members with no votes, and to everyone when nobody gave that vote', () => {
+		const w = voterWeights(
+			new Map([
+				[1, h(0, 0, 0, 10)],
+				[2, h(4, 2, 0, 10)],
+				[3, h(0, 0, 0, 0)]
+			])
+		);
+		expect(w.get(1)).toEqual({ up: 1, down: 1 });
+		expect(w.get(3)).toEqual({ up: 1, down: 1 });
+		expect(w.get(2)!.down).toBe(1);
+		expect(Number.isFinite(w.get(2)!.up)).toBe(true);
 	});
 });
 
@@ -35,10 +118,28 @@ describe('rank', () => {
 		expect(names(rank([a, b, c, d], 'best'))).toEqual(['b', 'a', 'd', 'c']);
 	});
 
-	it('best bet rewards more people being fine with a movie', () => {
-		const few = item('few', votes(1), 1);
-		const many = item('many', votes(1, 0, 0), 2);
-		expect(names(rank([many, few], 'best'))).toEqual(['many', 'few']);
+	it('best bet counts a 🤷 as a small minus', () => {
+		const keen = item('keen', votes(1), 1);
+		const lukewarm = item('lukewarm', votes(1, 0, 0), 2);
+		expect(names(rank([lukewarm, keen], 'best'))).toEqual(['keen', 'lukewarm']);
+	});
+
+	it("best bet lets a critical voter's 👍 outweigh a generous one's", () => {
+		const weights = new Map([
+			[1, { up: 0.8, down: 1 }],
+			[2, { up: 1.2, down: 1 }]
+		]);
+		const generous = {
+			name: 'generous',
+			addedAt: 2,
+			tally: tally([{ userId: 1, value: 1 }], undefined, weights)
+		};
+		const critical = {
+			name: 'critical',
+			addedAt: 1,
+			tally: tally([{ userId: 2, value: 1 }], undefined, weights)
+		};
+		expect(names(rank([generous, critical], 'best'))).toEqual(['critical', 'generous']);
 	});
 
 	it('best bet uses the TMDB rating to break near-ties, never to beat a thumbs-up', () => {
@@ -54,11 +155,11 @@ describe('rank', () => {
 		]);
 	});
 
-	it('best bet pulls down movies people have already seen', () => {
+	it('best bet uses having seen it only as a tiebreaker', () => {
 		const fresh = item('fresh', votes(1, 1), 1);
 		const seen = { ...item('seen', votes(1, 1), 2), seen: 1 };
-		const liked = { ...item('liked', votes(1, 1, 1), 3), seen: 2 };
-		// 2 vs 1.5 vs 3 − 1 = 2: a third 👍 makes up for two people having seen it (more 👍 wins the tie).
+		const liked = { ...item('liked', votes(1, 1, 1), 3), seen: 4 };
+		// Equal votes: the unseen one wins. Four viewers (0.2) don't cancel a third 👍.
 		expect(names(rank([seen, fresh, liked], 'best'))).toEqual(['liked', 'fresh', 'seen']);
 	});
 
