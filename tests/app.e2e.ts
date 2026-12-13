@@ -161,6 +161,11 @@ test.describe.serial('movie night', () => {
 		expect(titles[0]).toBe('Kontroll');
 		expect(titles.slice(-2)).toContain('Amélie');
 
+		// Every card shows its best-bet score, and so does the movie page.
+		await expect(card(bea, 'Kontroll').locator('.score')).toHaveText(/^-?\d+\.\d\d pont$/);
+		await card(bea, 'Kontroll').getByRole('link').first().click();
+		await expect(bea.getByText(/Legjobb tipp: -?\d+\.\d\d pont/)).toBeVisible();
+
 		await go(bea, '/?sort=controversial');
 		expect((await bea.locator('article.movie h3').allTextContents())[0]).toBe('Amélie');
 	});
