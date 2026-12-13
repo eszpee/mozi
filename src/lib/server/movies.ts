@@ -2,7 +2,13 @@ import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { db, schema } from '#lib/server/db/index.ts';
 import type { Movie, Person } from '#lib/server/db/schema.ts';
 import { displayTitle, type DisplayTitle } from '#lib/titles.ts';
-import { tally, type Tally, type VoteValue } from '#lib/scoring.ts';
+import {
+	tally,
+	voterWeights,
+	type Tally,
+	type VoterHistory,
+	type VoteValue
+} from '#lib/scoring.ts';
 import { toMember, type Member } from '#lib/server/users.ts';
 import { availabilityMap } from '#lib/server/arr.ts';
 import type { AvailabilityStatus } from '#lib/server/availability.ts';
@@ -63,12 +69,51 @@ function membersById(): Map<number, Member> {
 	);
 }
 
+/**
+ * Every current member's voting history, for the best-bet voter weights. Counts votes on all
+ * movies still listed (watched ones too); a movie is one they could vote on unless it was
+ * watched before they joined.
+ */
+function voterHistories(): Map<number, VoterHistory> {
+	const members = db
+		.select({ id: schema.users.id, createdAt: schema.users.createdAt })
+		.from(schema.users)
+		.where(isNull(schema.users.removedAt))
+		.all();
+	const listed = db
+		.select({ id: schema.movies.id, watchedAt: schema.movies.watchedAt })
+		.from(schema.movies)
+		.where(isNull(schema.movies.deletedAt))
+		.all();
+	const listedIds = new Set(listed.map((m) => m.id));
+	const history = new Map<number, VoterHistory>(
+		members.map((u) => [
+			u.id,
+			{
+				up: 0,
+				meh: 0,
+				down: 0,
+				eligible: listed.filter((m) => !m.watchedAt || m.watchedAt > u.createdAt).length
+			}
+		])
+	);
+	for (const v of db.select().from(schema.votes).all()) {
+		const h = history.get(v.userId);
+		if (!h || !listedIds.has(v.movieId)) continue;
+		if (v.value === 1) h.up++;
+		else if (v.value === -1) h.down++;
+		else h.meh++;
+	}
+	return history;
+}
+
 /** Builds display views for movies, with `voters` (when given) scoping the night tally. */
 function buildViews(rows: Movie[], meId: number, voters?: ReadonlySet<number>): MovieView[] {
 	if (rows.length === 0) return [];
 	const ids = rows.map((m) => m.id);
 	const members = membersById();
 	const avail = availabilityMap();
+	const weights = voterWeights(voterHistories());
 
 	const votes = db.select().from(schema.votes).where(inArray(schema.votes.movieId, ids)).all();
 	const seen = db.select().from(schema.seen).where(inArray(schema.seen.movieId, ids)).all();
@@ -119,8 +164,8 @@ function buildViews(rows: Movie[], meId: number, voters?: ReadonlySet<number>): 
 			votes: mv
 				.map((v) => ({ member: member(v.userId), value: v.value }))
 				.filter((v) => !v.member.removed),
-			tally: tally(active),
-			nightTally: tally(active, voters),
+			tally: tally(active, undefined, weights),
+			nightTally: tally(active, voters, weights),
 			myVote: mv.find((v) => v.userId === meId)?.value ?? null,
 			seenBy: ms.map((s) => member(s.userId)).filter((x) => !x.removed),
 			nightSeen: ms.filter((s) => !member(s.userId).removed && (!voters || voters.has(s.userId)))
