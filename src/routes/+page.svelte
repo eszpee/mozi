@@ -4,7 +4,7 @@
 	import NightStrip from '#lib/components/NightStrip.svelte';
 	import { flip } from 'svelte/animate';
 	import { refreshAll } from '$app/navigation';
-	import { SORTS, rank, type SortKey } from '#lib/scoring.ts';
+	import { SORTS, bestBetScore, rank, type SortKey } from '#lib/scoring.ts';
 	import { stableOrder } from '#lib/stable-order.ts';
 	import { onMount } from 'svelte';
 
@@ -44,6 +44,11 @@
 	});
 
 	let byNight = $derived(filters.scope === 'night');
+
+	const scoreOf = (m: (typeof data.movies)[number]) =>
+		byNight
+			? bestBetScore(m.nightTally, m.rating, m.nightSeen)
+			: bestBetScore(m.tally, m.rating, m.seenBy.length);
 
 	/** The current ranking, filtered — what a fresh page load would show. */
 	let fresh = $derived.by(() => {
@@ -193,7 +198,7 @@
 		<div class="grid">
 			{#each shown as movie, i (movie.id)}
 				<div class="cell" animate:flip={{ duration: 350 }}>
-					<MovieCard {movie} eager={i < 4} />
+					<MovieCard {movie} score={scoreOf(movie)} eager={i < 4} />
 				</div>
 			{/each}
 		</div>

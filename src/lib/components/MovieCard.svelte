@@ -11,6 +11,7 @@
 	type Offer = { name: string; logo: string };
 	let {
 		movie,
+		score = null,
 		eager = false
 	}: {
 		movie: {
@@ -30,6 +31,8 @@
 			commentCount: number;
 			addedBy: { nickname: string; avatarSeed: string };
 		};
+		/** The "Legjobb tipp" score in the list's current scope. */
+		score?: number | null;
 		eager?: boolean;
 	} = $props();
 
@@ -60,7 +63,11 @@
 		</div>
 		<h3 class="title">{movie.title.main}</h3>
 		{#if movie.title.original}<p class="original">{movie.title.original}</p>{/if}
-		<p class="details">{details}</p>
+		<p class="details">
+			{details}{#if score !== null}{details ? ' · ' : ''}<span class="score"
+					>{score.toFixed(2)} pont</span
+				>{/if}
+		</p>
 	</a>
 
 	<VoteButtons movieId={movie.id} myVote={movie.myVote} tally={movie.tally} votes={movie.votes} />
@@ -156,6 +163,12 @@
 		margin: 2px 0 0;
 		font-size: 12.5px;
 		color: var(--text-faint);
+	}
+
+	.score {
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		color: var(--text);
 	}
 
 	.foot {

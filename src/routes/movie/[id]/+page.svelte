@@ -21,6 +21,7 @@
 		trailerUrl,
 		voteEmoji
 	} from '#lib/ui.ts';
+	import { bestBetScore } from '#lib/scoring.ts';
 
 	let { data, form } = $props();
 	let movie = $derived(data.movie);
@@ -42,6 +43,7 @@
 		{ emoji: '👎', people: movie.votes.filter((v) => v.value === -1) }
 	]);
 	let watched = $derived(movie.watchedAt !== null);
+	let score = $derived(bestBetScore(movie.tally, movie.rating, movie.seenBy.length));
 
 	// Reloads after a vote or comment re-read the thread; keep the "új" marks from arrival.
 	let arrival = { movieId: -1, ids: new Set<number>() };
@@ -207,6 +209,7 @@
 				{/if}
 			{/each}
 		</div>
+		{#if !watched}<p class="score">Legjobb tipp: <strong>{score.toFixed(2)} pont</strong></p>{/if}
 	</section>
 
 	<section class="actions">
@@ -557,6 +560,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+	}
+
+	.score {
+		margin: 0;
+		font-size: 14px;
+		color: var(--text-muted);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.voters {
