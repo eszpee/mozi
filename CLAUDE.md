@@ -3,7 +3,7 @@
 ## Always start from the latest main
 
 This repo is worked on from several Claude Code sessions at once, on different machines
-(the Mac, the AoE sandbox on claude-remote-orchestrator), and every push to `main`
+(the Mac, the herdr lxc), and every push to `main`
 auto-deploys. A checkout can fall behind while a session is open.
 
 - **Before starting any task**, run `git pull --ff-only`, even mid-session. If the working
